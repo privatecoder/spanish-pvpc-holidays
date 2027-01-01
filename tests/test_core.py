@@ -10,6 +10,9 @@ from pvpc_holidays.core import (
     async_get_pvpc_holidays,
     async_load_holiday_records,
     async_warmup_source,
+    _decode_payload,
+    download_holiday_csv,
+    fetch_python_holidays,
     get_pvpc_holidays,
     load_holiday_records,
     parse_holiday_csv,
@@ -28,6 +31,41 @@ CSV_SAMPLE = """PROVINCIA,LOCALIDAD,FECHA,TIPO,DESCRIPCION
 
 class SelectRulesTest(unittest.TestCase):
     """Tests for selection and normalization rules."""
+
+    def test_csv_wrong_year_is_not_a_valid_calendar(self):
+        with patch("pvpc_holidays.core.download_holiday_csv", return_value=CSV_SAMPLE):
+            with self.assertRaises(PVPCError):
+                get_pvpc_holidays(2027)
+
+    def test_bom_and_unrecognized_charset(self):
+        for charset in ("utf-8", "invalid-charset"):
+            self.assertEqual(_decode_payload(CSV_SAMPLE.encode("utf-8-sig"), charset), CSV_SAMPLE)
+
+    def test_timeout_and_private_url_do_not_escape(self):
+        with patch("pvpc_holidays.core.urlopen", side_effect=TimeoutError), self.assertLogs(
+            "pvpc_holidays.core", level="DEBUG"
+        ) as logs:
+            with self.assertRaises(PVPCError):
+                download_holiday_csv(2027, csv_url="https://example.invalid/?test=synthetic")
+        self.assertNotIn("synthetic", str(logs.output))
+
+    def test_invalid_csv_url_does_not_escape(self):
+        with self.assertRaises(PVPCError) as error:
+            download_holiday_csv(2027, csv_url="synthetic-invalid")
+        self.assertNotIn("synthetic", str(error.exception))
+
+    def test_local_and_regional_rows_are_excluded(self):
+        records = parse_holiday_csv(CSV_SAMPLE + ",,09-01-2024,Local,Example\n,,10-01-2024,Autonómico,Example\n")
+        self.assertEqual(select_pvpc_holidays(records, year=2024),
+                         select_pvpc_holidays(parse_holiday_csv(CSV_SAMPLE), year=2024))
+
+    def test_calendar_language_is_independent_of_host(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        provider = Mock(return_value={date(2027, 3, 26): "Viernes Santo"})
+        with patch.dict("sys.modules", {"holidays": SimpleNamespace(country_holidays=provider)}):
+            fetch_python_holidays(2027)
+        self.assertEqual(provider.call_args.kwargs.get("language"), "es")
 
     def test_select_rules_and_fixed_dates(self) -> None:
         """Apply selection rules and verify fixed-date behavior."""

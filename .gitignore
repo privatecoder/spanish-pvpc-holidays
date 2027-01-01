@@ -29,3 +29,7 @@ dist/
 # IDE/editor
 .idea/
 .vscode/
+
+/local/
+/AGENTS.md
+/STATUS.md

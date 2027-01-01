@@ -38,8 +38,8 @@ Art. 7.4:
 1. Download CSV from Seguridad Social.
    - Source endpoint: `https://www.seg-social.es/wps/PA_POINCALAB/CalendarioServlet`
    - Important: this endpoint returns national holidays for the **current year only**.
-2. Optionally load national holidays from `python-holidays` (`holidays.country_holidays("ES", years=[...])`).
-3. Normalize holiday names so CSV and `python-holidays` variants map to the same canonical names.
+2. Optionally load national holidays with `holidays.country_holidays("ES", years=[...], language="es")`.
+3. Exclude local, provincial and regional holiday types. Normalize holiday names so CSV and `python-holidays` variants map to the same canonical names.
 4. Exclude holidays that fall on Saturday/Sunday.
 5. Exclude `Viernes Santo` (it does not have a fixed date, and Art. 7.3 excludes holidays without a fixed date).
 6. Add fixed dates if they do not fall on a weekend:
@@ -60,6 +60,9 @@ Name normalization examples:
 
 ## Installation
 
+Python 3.10 or later is required. The CSV path uses the standard library.
+The optional `holidays` extra enables offline calendars in Spanish.
+
 ### Option A (recommended): Poetry
 
 Install dependencies and create/manage the virtual environment via Poetry:
@@ -77,7 +80,7 @@ poetry install -E holidays
 Run the CLI:
 
 ```bash
-poetry run pvpc-holidays --year 2026 --source csv --log-level DEBUG
+poetry run pvpc-holidays --source csv --log-level DEBUG
 ```
 
 Run the CLI with `python-holidays` as source:
@@ -106,7 +109,7 @@ python -m pip install -e ".[holidays]"
 Run the CLI:
 
 ```bash
-pvpc-holidays --year 2026 --source csv --log-level DEBUG
+pvpc-holidays --source csv --log-level DEBUG
 ```
 
 Run the CLI with `python-holidays` as source:
@@ -118,7 +121,7 @@ pvpc-holidays --year 2026 --source python-holidays --log-level DEBUG
 If the script is not found in your shell, use the module entry point:
 
 ```bash
-python -m pvpc_holidays.cli --year 2026 --source csv --log-level DEBUG
+python -m pvpc_holidays.cli --source csv --log-level DEBUG
 ```
 
 ---
@@ -130,7 +133,9 @@ Sync API:
 ```python
 from pvpc_holidays import get_pvpc_holidays
 
-holidays = get_pvpc_holidays(2026, source="csv")
+from datetime import date
+
+holidays = get_pvpc_holidays(date.today().year, source="csv")
 for day, name in holidays.items():
     print(day, name)
 ```
@@ -190,7 +195,7 @@ await async_warmup_source(2026, source="python-holidays")
 ## CLI
 
 ```bash
-pvpc-holidays --year 2026 --source csv --log-level DEBUG
+pvpc-holidays --source csv --log-level DEBUG
 ```
 
 Optionally, `--csv-url` can include a `{year}` placeholder.
@@ -198,10 +203,16 @@ To use `python-holidays` as source, set `--source python-holidays`.
 
 Source behavior note:
 - `--source csv` with the default Seguridad Social endpoint returns only the current year from the server.
-- If you request another year with `--source csv`, the downloaded source data still only contains the server's current year.
+- A CSV with no national records for the requested year raises `PVPCError`. The CLI exits with status 1.
 - For non-current years, use `--source python-holidays` (or provide a custom `--csv-url` that supports year selection).
 
 ---
+
+## Tests
+
+Run `poetry run python -m unittest discover -s tests` after installation.
+The suite uses synthetic sources. Warmup functions return a record count and
+do not retain a calendar for future calls. Cache the selected dates in the caller.
 
 ## Sample logs
 
@@ -211,7 +222,7 @@ CSV source (`--source csv`):
 
 ```text
 INFO: Holiday source selected: csv | year=2026 | mode=full
-DEBUG: Downloading holiday CSV: https://www.seg-social.es/wps/PA_POINCALAB/CalendarioServlet?exportacion=CSV&tipo=2
+DEBUG: Downloading holiday CSV for year 2026
 DEBUG: CSV downloaded (387 characters)
 DEBUG: CSV holiday found: 2026-01-01 (Año Nuevo) | tipo=Nacional | province=- | locality=-
 DEBUG: CSV holiday found: 2026-01-06 (Epifanía del Señor) | tipo=Nacional | province=- | locality=- | mapped_from=Epifania del Señor
