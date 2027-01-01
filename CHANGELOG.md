@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.1
 
 - Reject CSV feeds without national records for the requested year, filter regional and local rows, and handle UTF-8 byte order marks and unknown charset labels.
 - Report transport failures as `PVPCError` without logging custom URLs.
